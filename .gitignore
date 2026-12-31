@@ -1,0 +1,27 @@
+# Mazingira / siri (HAIPO kwenye git)
+.env
+.env.*
+!.env.example
+
+# Virtual environment
+venv/
+.venv/
+env/
+
+# Database
+db.sqlite3
+
+# Python caches
+__pycache__/
+*.pyc
+*.pyo
+
+# Static files zilizokusanywa (collectstatic)
+staticfiles/
+staticfiles/*
+
+# Nyingine
+*.log
+.DS_Store
+.idea/
+.vscode/

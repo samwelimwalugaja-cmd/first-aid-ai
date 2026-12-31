@@ -1,0 +1,1632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>First-AID AI</title>
+  {% load static %}
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playwrite+GB+J&display=swap" rel="stylesheet">
+  <style>
+    * { -webkit-font-smoothing: antialiased; }
+    body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+    .hero-title { font-family: "Playwrite GB J", cursive; }
+    /* ===== SCROLLBAR YA CHAT - pembeni kabisa ya dirisha (kama DeepSeek) =====
+       #chat-log inachukua upana kamili (hadi ukingo wa kulia wa browser),
+       kila ujumbe ndio umewekwa katikati kwa max-width - hivyo scrollbar
+       inaonekana tu pale kuna messages nyingi na ipo ukingoni mwa dirisha. */
+    #chat-log { overflow-y: auto; scrollbar-width: thin; scrollbar-color: #d1d5db transparent; }
+    #chat-log::-webkit-scrollbar { width: 6px; }
+    #chat-log::-webkit-scrollbar-track { background: transparent; }
+    #chat-log::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 9999px; }
+    #chat-log::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+    /* Ujumbe kila mmoja: upana kamili katika safu iliyosimama katikati */
+    #chat-log > div { width: 100%; max-width: 48rem; margin-left: auto; margin-right: auto; }
+
+    .msg-user { background: #f4f4f5; border: 1px solid #e4e4e7; }
+
+    /* ===== MAANDISHI YA AI (Markdown: **bold**, orodha *, mistari) ===== */
+    .msg-md p { margin: 0 0 .45em; }
+    .msg-md p:last-child { margin-bottom: 0; }
+    .msg-md ul { margin: .2em 0 .45em; padding-left: 1.2em; list-style: disc; }
+    .msg-md li { margin: .12em 0; }
+    .msg-md li:last-child { margin-bottom: 0; }
+    .msg-md strong { font-weight: 650; color: #1c1917; }
+    .msg-md em { font-style: italic; }
+    .msg-md code { background: #f4f4f5; border: 1px solid #e4e4e7; border-radius: .35em; padding: .05em .3em; font-size: .92em; }
+    .msg-md a { color: #e11d48; text-decoration: underline; text-underline-offset: 2px; }
+    /* Bouncing dots - vidoti 3 vinavyopanda na kushuka */
+    .bounce-dots { display: inline-flex; align-items: center; gap: 6px; padding: 6px 2px; }
+    .bounce-dots span {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: #a8a29e;
+      animation: bounce 1.2s infinite ease-in-out;
+    }
+    .bounce-dots span:nth-child(2) { animation-delay: .18s; }
+    .bounce-dots span:nth-child(3) { animation-delay: .36s; }
+    @keyframes bounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: .35; }
+      40% { transform: translateY(-8px); opacity: 1; }
+    }
+    textarea::placeholder { text-align: left; }
+    /* Mawimbi wa sauti (waveform) wakati wa kurekodi */
+    .rec-wave { display: block; width: 100%; height: 32px; }
+    .voice-bars { display: flex; align-items: center; gap: 2px; height: 22px; }
+    .voice-bars i {
+      display: block; width: 3px; border-radius: 9999px;
+      background: rgba(255,255,255,0.9);
+    }
+    .voice-play-btn { transition: transform .12s ease, background .12s ease; }
+    .voice-play-btn:active { transform: scale(0.92); }
+
+    /* ===== SIDEBAR (kama ChatGPT/DeepSeek - rangi nyepesi) ===== */
+    #sidebar {
+      position: fixed; top: 0; bottom: 0; left: 0;
+      width: 272px; z-index: 40;
+      transform: translateX(-100%);
+      transition: transform .25s ease;
+      background: #faf9f6;                       /* inalingana na mandhari ya chat */
+      border-right: 1px solid #e7e5e4;           /* mstari mwembamba wa kijivu */
+    }
+    #sidebar.open { transform: translateX(0); }
+    #sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 30; }
+    #sidebar-overlay.show { display: block; }
+
+    /* Scrollbar ya "Recent" - nyembamba, upande wa pambizo kabisa la kulia */
+    #recent-scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: #d6d3d1 transparent; }
+    #recent-scroll::-webkit-scrollbar { width: 6px; }
+    #recent-scroll::-webkit-scrollbar-track { background: transparent; }
+    #recent-scroll::-webkit-scrollbar-thumb { background: #d6d3d1; border-radius: 9999px; }
+    #recent-scroll::-webkit-scrollbar-thumb:hover { background: #a8a29e; }
+
+    /* Vitu vya Recent (fungua + ikoni ya kufuta) */
+    #recent-list .recent-item {
+      display: flex; align-items: center; gap: 2px;
+      border-radius: .625rem; color: #374151;
+      transition: background .15s ease;
+    }
+    #recent-list .recent-item:hover { background: #f0efeb; }
+    #recent-list .recent-item.active { background: #e9e7e1; color: #111827; font-weight: 600; }
+    #recent-list .recent-del {
+      opacity: 0; transition: opacity .15s ease, background .15s ease;
+      color: #9ca3af;
+    }
+    #recent-list .recent-item:hover .recent-del,
+    #recent-list .recent-del:focus { opacity: 1; }
+    #recent-list .recent-del:hover { background: #fee2e2; color: #dc2626; }
+    @media (hover: none) { #recent-list .recent-del { opacity: 1; } }   /* simu: daima inaonekana */
+
+    @media (min-width: 1024px) {
+      #sidebar { position: static; transform: none; }
+      #sidebar-overlay { display: none !important; }
+    }
+
+    /* Kitufe cha "Jaribu tena" (Retry) */
+    .retry-row { display: flex; justify-content: flex-end; width: 100%; margin-top: 4px; }
+    .retry-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      border-radius: 9999px; border: 1px solid #fecdd3;
+      background: #fff1f2; color: #e11d48;
+      padding: 3px 12px; font-size: 12px; font-weight: 600;
+      transition: background .15s ease, transform .1s ease;
+    }
+    .retry-btn:hover { background: #ffe4e6; }
+    .retry-btn:active { transform: scale(.96); }
+    .retry-btn:disabled { opacity: .55; cursor: wait; }
+  </style>
+</head>
+<body class="bg-[#faf9f6] text-stone-800 h-screen overflow-hidden flex">
+
+  <!-- ===== SIDEBAR YA KUSHOTO (desktop: daima; mobile: kwa kitufe cha menu) ===== -->
+  <aside id="sidebar" class="shrink-0 h-screen bg-[#faf9f6] text-gray-800 flex flex-col border-r border-gray-200">
+
+    <!-- Box la logo (border nyepesi + background) + jina la brand CHINI, karibu kabisa -->
+    <div class="relative shrink-0 px-4 pt-4 pb-1">
+      <button type="button" id="sidebar-close" aria-label="Funga sidebar"
+        class="absolute top-3 right-3 h-8 w-8 lg:hidden flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 transition">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="w-4 h-4">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+      <div class="flex flex-col items-center">
+        <!-- Box: mstatili mfupi (w-full max-w-[220px], h = h-14 + py-0.5) -
+             logo PNG ni 1024x1024 na artwork yake ni pana (912x232 katikati),
+             hivyo object-cover huonyesha artwork kubwa ndani ya box ile ile bila kubora box. -->
+        <div class="w-full max-w-[220px] h-auto rounded-md border border-transparent bg-[#faf9f6] px-2 py-0.5 shadow-sm flex items-center justify-center overflow-hidden">
+          <img src="{% static 'images/logo.png' %}" alt="First-Aid AI"
+               class="block w-full h-14 object-cover object-center my-0">
+        </div>
+        <span class="mt-1 text-[15px] font-semibold text-gray-900 tracking-wide">First-Aid AI</span>
+      </div>
+    </div>
+
+    <!-- Kitufe cha New Chat -->
+    <div class="px-3 shrink-0">
+      <button type="button" id="new-chat-btn"
+        class="w-full flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm font-medium text-gray-800 hover:bg-gray-100 shadow-sm transition">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="w-4 h-4 shrink-0">
+          <path d="M12 5v14M5 12h14"/>
+        </svg>
+        New Chat
+      </button>
+    </div>
+
+    <!-- Orodha ya chats zilizopita (scrollbar yake mwenyewe) -->
+    <div id="recent-scroll" class="flex-1 min-h-0 mt-5">
+      <div class="px-3 pb-3">
+        <p class="px-2 mb-2 text-[11px] font-semibold uppercase tracking-wider text-gray-500">Recent</p>
+        <div id="recent-list" class="space-y-1"></div>
+        <p id="recent-empty" class="px-2 py-1 text-[13px] text-gray-400">No chats yet.</p>
+      </div>
+    </div>
+
+    <!-- Clear History (localstorage) -->
+    <div class="p-3 shrink-0 border-t border-gray-200">
+      <button type="button" id="clear-history-btn"
+        class="w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0">
+          <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>
+        </svg>
+        Clear History
+      </button>
+    </div>
+  </aside>
+
+  <!-- Dakika ya kuzuia (mobile pekee) -->
+  <div id="sidebar-overlay" aria-hidden="true"></div>
+
+  <!-- ===== MODAL YA UTHIBITISHO: FUTA CHAT ===== -->
+  <div id="delete-modal" class="hidden fixed inset-0 z-[60] items-center justify-center p-4" aria-hidden="true">
+    <!-- Backdrop nyeusi wenye uwazi (bonyeza nje = kufunga bila kufuta) -->
+    <div id="delete-modal-backdrop" class="absolute inset-0 bg-black/50"></div>
+    <!-- Kadi ya modal -->
+    <div role="dialog" aria-modal="true" aria-labelledby="delete-modal-title"
+         class="relative w-full max-w-sm rounded-2xl bg-white p-5 shadow-[0_18px_50px_rgba(0,0,0,0.25)] border border-stone-200">
+      <div class="flex items-start gap-3">
+        <span class="shrink-0 h-10 w-10 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5">
+            <path d="M3 6h18"/>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+            <path d="M10 11v6"/><path d="M14 11v6"/>
+            <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+          </svg>
+        </span>
+        <div class="min-w-0">
+          <h2 id="delete-modal-title" class="text-[15px] font-semibold text-stone-900">Delete Chat?</h2>
+          <p class="mt-1 text-[13px] leading-5 text-stone-600">Are you sure you want to delete this chat? This action cannot be undone.</p>
+        </div>
+      </div>
+      <div class="mt-5 flex justify-end gap-2">
+        <button type="button" id="delete-cancel"
+          class="px-4 py-2 rounded-xl text-sm font-medium text-stone-600 border border-stone-200 bg-white hover:bg-stone-100 transition">Cancel</button>
+        <button type="button" id="delete-confirm"
+          class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 shadow-sm transition">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== MWENDELEO WA APP ===== -->
+  <div id="app" class="flex-1 min-w-0 h-screen flex flex-col overflow-hidden">
+
+    <!-- Kivinjari cha simu: kitufe cha menu (hamburger) -->
+    <header class="lg:hidden shrink-0 h-12 flex items-center gap-2 px-3 border-b border-stone-200/80 bg-[#faf9f6]">
+      <button type="button" id="menu-btn" aria-label="Fungua sidebar"
+        class="h-9 w-9 shrink-0 flex items-center justify-center rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100 transition">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="w-4 h-4">
+          <path d="M4 6h16M4 12h16M4 18h16"/>
+        </svg>
+      </button>
+      <span class="text-sm font-semibold text-stone-700">First-Aid AI</span>
+    </header>
+
+    <!-- ===== CHAT LOG (inonyeshwa wakati wa mazungumzo) - upana kamili, scrollbar ukingoni ===== -->
+    <main id="chat-log" class="hidden flex-1 overflow-y-auto w-full px-4 py-6"></main>
+
+  <!-- ===== HERO + INPUT ===== -->
+  <section id="hero" class="flex-1 min-h-0 flex flex-col items-center justify-start w-full max-w-3xl mx-auto px-4 pt-4 pb-4 overflow-y-auto">
+
+    <!-- Logo: SAMWEL 2027 (imekatwa sehemu tupu ya juu/chini ili "First-Aid AI" ilibane na logo) -->
+    <img src="{% static 'images/logo.png' %}" alt="SAMWEL 2027 Logo"
+         class="w-48 md:w-60 lg:w-72 aspect-[2/1] object-cover object-center mx-auto">
+
+    <!-- Jina la brand ndogo chini ya logo (karibu kabisa) -->
+    <p class="mt-1 text-sm font-medium text-stone-600 tracking-wide text-center">First-Aid AI</p>
+
+    <!-- Salamu kudumu (badala ya salamu inayobadilika kwa muda) -->
+    <h1 class="hero-title mt-2 text-xl sm:text-2xl font-normal tracking-tight text-stone-900 text-center">
+      Your Safety Starts Here.
+    </h1>
+
+    <!-- Kituo cha kuingiza maandishi -->
+    <form id="chat-form" class="mt-5 w-full">
+      {% csrf_token %}
+      <div class="bg-white rounded-3xl shadow-[0_4px_24px_rgba(0,0,0,0.07)] border border-stone-200/70 px-3 py-2 focus-within:shadow-[0_6px_28px_rgba(0,0,0,0.10)] transition-shadow">
+
+        <!-- Preview ya picha (inonekana ndani ya text field kama ChatGPT/DeepSeek) -->
+        <div class="attach-preview-box hidden mb-2 ml-1 relative inline-block">
+          <img class="attach-thumb-img h-20 w-20 rounded-xl object-cover border border-stone-200" src="" alt="Preview">
+          <button type="button" class="attach-remove-btn absolute -top-2 -right-2 h-5 w-5 rounded-full bg-stone-700 text-white text-xs leading-none flex items-center justify-center hover:bg-stone-900" aria-label="Remove image">&times;</button>
+        </div>
+
+        <!-- Ujumbe wa hitilafu: faili si picha -->
+        <p class="attach-error-box hidden mb-2 ml-1 text-xs text-red-500">Sorry, only images are supported (PNG, JPG, GIF, WEBP).</p>
+
+        <!-- Hali ya sauti: "Recording..." / "Processing..." -->
+        <div class="voice-status hidden mb-2 ml-1 flex items-center gap-2 text-xs font-medium text-red-500">
+          <span class="h-2 w-2 rounded-full bg-red-500 animate-pulse"></span>
+          <span class="voice-status-text">Recording...</span>
+        </div>
+
+        <!-- Paneli ya kurekodi: mawimbi (waveform) + kipima muda + vitufe vya Simamisha/Tuma -->
+        <div class="rec-panel hidden mb-2 ml-1">
+          <div class="flex items-center gap-2 flex-wrap rounded-2xl border border-stone-200 bg-stone-50 px-3 py-2">
+            <span class="flex items-center gap-1.5 text-xs font-medium text-red-500 shrink-0">
+              <span class="h-2 w-2 rounded-full bg-red-500 animate-pulse"></span>
+              <span class="rec-state-text">Recording...</span>
+            </span>
+            <span class="rec-timer text-[11px] font-mono font-medium text-stone-600 tabular-nums shrink-0">00:00</span>
+            <canvas class="rec-wave flex-1 min-w-[60px]" width="240" height="32" aria-hidden="true"></canvas>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" class="rec-preview-btn hidden h-7 w-7 rounded-full border border-stone-200 bg-white text-stone-600 hover:bg-stone-100 flex items-center justify-center" aria-label="Play voice">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              </button>
+              <button type="button" class="rec-stop-btn h-7 px-2.5 rounded-full border border-stone-300 bg-white text-[11px] font-semibold text-stone-700 hover:bg-stone-100 flex items-center gap-1">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-2.5 h-2.5"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+                Stop
+              </button>
+              <button type="button" class="rec-send-btn h-7 px-3 rounded-full bg-gradient-to-br from-pink-500 to-orange-400 text-white text-[11px] font-semibold shadow-[0_2px_8px_rgba(255,105,130,0.4)] hover:opacity-90 flex items-center gap-1">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+                Send
+              </button>
+              <button type="button" class="rec-cancel-btn h-7 w-7 rounded-full border border-stone-200 bg-white text-stone-500 hover:bg-stone-100 hover:text-stone-700 flex items-center justify-center" aria-label="Cancel recording">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="w-3.5 h-3.5"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row: + kushoto | maandishi | maikrofoni, send kulia -->
+        <div class="flex items-center gap-2">
+          <!-- Kitufe cha + (fungua file picker) - UPANDE WA KUSHOTO -->
+          <button type="button" class="attach-btn h-9 w-9 shrink-0 flex items-center justify-center rounded-full border border-stone-200 text-stone-500 hover:bg-stone-100 transition" aria-label="Add image">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="w-4 h-4">
+              <path d="M12 5v14M5 12h14"/>
+            </svg>
+          </button>
+
+          <textarea id="message-input" rows="1" placeholder="How can I help you today?"
+            class="flex-1 resize-none bg-transparent px-2 py-2 text-[15px] leading-6 placeholder-stone-400 outline-none max-h-40"></textarea>
+
+          <!-- Kitufe cha kurekodi sauti (maikrofoni) -->
+          <button type="button" class="mic-btn h-9 w-9 shrink-0 flex items-center justify-center rounded-full border border-stone-200 text-stone-500 hover:bg-stone-100 transition" aria-label="Record voice">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
+              <path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/>
+              <path d="M19 10v1a7 7 0 0 1-14 0v-1"/>
+              <line x1="12" y1="19" x2="12" y2="22"/>
+            </svg>
+          </button>
+
+          <!-- Kitufe cha kutuma (pink/orange) - upande wa kulia kabisa -->
+          <button type="submit" id="send-btn" aria-label="Send"
+            class="h-9 w-9 shrink-0 flex items-center justify-center rounded-full bg-gradient-to-br from-pink-500 to-orange-400 text-white shadow-[0_3px_10px_rgba(255,105,130,0.45)] hover:opacity-90 active:scale-95 transition">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
+              <path d="M12 19V5M5 12l7-7 7 7"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- File picker (sirika) - picha tu -->
+        <input type="file" id="file-input" accept="image/*" class="hidden">
+      </div>
+    </form>
+
+    <!-- Vidonge (pills) vinne -->
+    <div id="pills" class="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+      <button type="button" class="pill px-4 py-2 rounded-full bg-white border border-stone-200 text-sm text-stone-600 hover:bg-stone-100 hover:border-stone-300 transition">Bleeding</button>
+      <button type="button" class="pill px-4 py-2 rounded-full bg-white border border-stone-200 text-sm text-stone-600 hover:bg-stone-100 hover:border-stone-300 transition">Burns</button>
+      <button type="button" class="pill px-4 py-2 rounded-full bg-white border border-stone-200 text-sm text-stone-600 hover:bg-stone-100 hover:border-stone-300 transition">CPR</button>
+      <button type="button" class="pill px-4 py-2 rounded-full bg-white border border-stone-200 text-sm text-stone-600 hover:bg-stone-100 hover:border-stone-300 transition">Choking</button>
+    </div>
+  </section>
+
+  <!-- ===== BAR ya chini wakati wa chat ===== -->
+  <section id="composer" class="hidden w-full max-w-3xl mx-auto px-4 pb-5">
+    <form id="chat-form-2" class="bg-white rounded-3xl shadow-[0_4px_24px_rgba(0,0,0,0.07)] border border-stone-200/70 px-3 py-2">
+      {% csrf_token %}
+      <!-- Preview ya picha (chat mode) -->
+      <div class="attach-preview-box hidden mb-2 ml-1 relative inline-block">
+        <img class="attach-thumb-img h-20 w-20 rounded-xl object-cover border border-stone-200" src="" alt="Preview">
+        <button type="button" class="attach-remove-btn absolute -top-2 -right-2 h-5 w-5 rounded-full bg-stone-700 text-white text-xs leading-none flex items-center justify-center hover:bg-stone-900" aria-label="Remove image">&times;</button>
+      </div>
+      <!-- Ujumbe wa hitilafu: faili si picha (chat mode) -->
+      <p class="attach-error-box hidden mb-2 ml-1 text-xs text-red-500">Sorry, only images are supported (PNG, JPG, GIF, WEBP).</p>
+      <!-- Hali ya sauti: "Recording..." / "Processing..." -->
+      <div class="voice-status hidden mb-1 flex items-center gap-2 text-xs font-medium text-red-500">
+        <span class="h-2 w-2 rounded-full bg-red-500 animate-pulse"></span>
+        <span class="voice-status-text">Recording...</span>
+      </div>
+      <!-- Paneli ya kurekodi (chat mode): mawimbi + kipima muda + vitufe -->
+      <div class="rec-panel hidden mb-2">
+        <div class="flex items-center gap-2 flex-wrap rounded-2xl border border-stone-200 bg-stone-50 px-3 py-2">
+          <span class="flex items-center gap-1.5 text-xs font-medium text-red-500 shrink-0">
+            <span class="h-2 w-2 rounded-full bg-red-500 animate-pulse"></span>
+            <span class="rec-state-text">Recording...</span>
+          </span>
+          <span class="rec-timer text-[11px] font-mono font-medium text-stone-600 tabular-nums shrink-0">00:00</span>
+          <canvas class="rec-wave flex-1 min-w-[60px]" width="240" height="32" aria-hidden="true"></canvas>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" class="rec-preview-btn hidden h-7 w-7 rounded-full border border-stone-200 bg-white text-stone-600 hover:bg-stone-100 flex items-center justify-center" aria-label="Play voice">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </button>
+            <button type="button" class="rec-stop-btn h-7 px-2.5 rounded-full border border-stone-300 bg-white text-[11px] font-semibold text-stone-700 hover:bg-stone-100 flex items-center gap-1">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-2.5 h-2.5"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+              Stop
+            </button>
+            <button type="button" class="rec-send-btn h-7 px-3 rounded-full bg-gradient-to-br from-pink-500 to-orange-400 text-white text-[11px] font-semibold shadow-[0_2px_8px_rgba(255,105,130,0.4)] hover:opacity-90 flex items-center gap-1">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+              Send
+            </button>
+            <button type="button" class="rec-cancel-btn h-7 w-7 rounded-full border border-stone-200 bg-white text-stone-500 hover:bg-stone-100 hover:text-stone-700 flex items-center justify-center" aria-label="Cancel recording">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="w-3.5 h-3.5"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <!-- Kitufe cha + (fungua file picker) - UPANDE WA KUSHOTO -->
+        <button type="button" class="attach-btn h-9 w-9 shrink-0 flex items-center justify-center rounded-full border border-stone-200 text-stone-500 hover:bg-stone-100 transition" aria-label="Add image">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="w-4 h-4">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+        </button>
+
+        <textarea id="message-input-2" rows="1" placeholder="How can I help you today?"
+          class="flex-1 resize-none bg-transparent px-2 py-2 text-[15px] leading-6 placeholder-stone-400 outline-none max-h-40"></textarea>
+
+        <!-- Kitufe cha kurekodi sauti (maikrofoni) -->
+        <button type="button" class="mic-btn h-9 w-9 shrink-0 flex items-center justify-center rounded-full border border-stone-200 text-stone-500 hover:bg-stone-100 transition" aria-label="Record voice">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
+            <path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/>
+            <path d="M19 10v1a7 7 0 0 1-14 0v-1"/>
+            <line x1="12" y1="19" x2="12" y2="22"/>
+          </svg>
+        </button>
+
+        <button type="submit" aria-label="Send"
+          class="h-9 w-9 shrink-0 flex items-center justify-center rounded-full bg-gradient-to-br from-pink-500 to-orange-400 text-white shadow-[0_3px_10px_rgba(255,105,130,0.45)] hover:opacity-90 active:scale-95 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">
+            <path d="M12 19V5M5 12l7-7 7 7"/>
+          </svg>
+        </button>
+      </div>
+    </form>
+  </section>
+
+  </div><!-- /#app -->
+
+  <script>
+    const hero      = document.getElementById("hero");
+    const chatLog   = document.getElementById("chat-log");
+    const composer  = document.getElementById("composer");
+    const form1     = document.getElementById("chat-form");
+    const input1    = document.getElementById("message-input");
+    const form2     = document.getElementById("chat-form-2");
+    const input2    = document.getElementById("message-input-2");
+    const pillsWrap = document.getElementById("pills");
+
+    // ===== HISTORIA YA CHAT (localStorage - HAKUNA LOGIN/OTP) =====
+    const CHATS_KEY  = "firstaid_chats";       // [{id,title,messages,createdAt}]
+    const ACTIVE_KEY = "firstaid_active_chat"; // id ya chat inayotumika sasa
+    let chats = [];
+    let activeChat = null;
+
+    function loadChats() {
+      try {
+        const raw = localStorage.getItem(CHATS_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr.filter(c => c && typeof c.id === "string" && Array.isArray(c.messages)) : [];
+      } catch (e) { return []; }
+    }
+
+    function saveChats(list) {
+      try {
+        localStorage.setItem(CHATS_KEY, JSON.stringify(list));
+      } catch (e) {
+        // Kikomo cha kumbukumbu kilifikiwa - ondoa picha/sauti kubwa kisha jaribu tena
+        const slim = list.map(c => ({
+          id: c.id, title: c.title, createdAt: c.createdAt, updatedAt: c.updatedAt,
+          messages: (c.messages || []).map(m => {
+            const n = { role: m.role, content: m.content, timestamp: m.timestamp };
+            if (m.voice) n.voice = true;
+            return n;
+          })
+        }));
+        try { localStorage.setItem(CHATS_KEY, JSON.stringify(slim)); } catch (e2) {}
+      }
+    }
+
+    function uid() {
+      return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+    }
+
+    function makeTitle(text) {
+      const t = String(text || "").trim().replace(/\s+/g, " ");
+      if (!t) return "Mazungumzo";
+      const w = t.split(" ");
+      return w.slice(0, 5).join(" ") + (w.length > 5 ? " …" : "");
+    }
+
+    function newChatDraft() {
+      const chat = { id: uid(), title: "", messages: [], createdAt: Date.now() };
+      try { localStorage.setItem(ACTIVE_KEY, chat.id); } catch (e) {}
+      return chat;
+    }
+
+    function commitActive() {
+      if (!activeChat || !activeChat.messages.length) return;
+      activeChat.updatedAt = Date.now();
+      const i = chats.findIndex(c => c.id === activeChat.id);
+      if (i > 0) chats.splice(i, 1);
+      if (i !== 0) chats.unshift(activeChat);   // chat mpya/sasishwa iwe kwanza
+      saveChats(chats);
+    }
+
+    // Hifadhi ujumbe kwenye chat inayotumika sasa
+    function recordMessage(role, content, extra) {
+      if (!activeChat) activeChat = newChatDraft();
+      const m = { role: role, content: content || "", timestamp: new Date().toISOString() };
+      if (extra) Object.assign(m, extra);
+      activeChat.messages.push(m);
+      if (role === "user" && !activeChat.title) {
+        activeChat.title = makeTitle(m.content || (m.voice ? "Voice message" : "Image"));
+      }
+      commitActive();
+      renderRecent();
+    }
+
+    function capDataUrl(u, max) {
+      return (typeof u === "string" && u.length > 0 && u.length <= max) ? u : null;
+    }
+
+    // ===== 2. ATTACHMENT (picha tu) =====
+    const fileInput = document.getElementById("file-input");
+    let attachedFile = null;
+    let attachedDataUrl = null;
+
+    // Helpers - kushughulikia preview/error katika form ZOTE (hero na composer)
+    const prevBoxes = () => document.querySelectorAll(".attach-preview-box");
+    const thumbs    = () => document.querySelectorAll(".attach-thumb-img");
+    const errBoxes  = () => document.querySelectorAll(".attach-error-box");
+
+    function showPreview(dataUrl) {
+      thumbs().forEach(t => { t.src = dataUrl; });
+      prevBoxes().forEach(b => b.classList.remove("hidden"));
+      errBoxes().forEach(e => e.classList.add("hidden"));
+    }
+    function clearPreview() {
+      thumbs().forEach(t => { t.src = ""; });
+      prevBoxes().forEach(b => b.classList.add("hidden"));
+      errBoxes().forEach(e => e.classList.add("hidden"));
+    }
+    function showAttachError() {
+      prevBoxes().forEach(b => b.classList.add("hidden"));
+      errBoxes().forEach(e => e.classList.remove("hidden"));
+    }
+
+    // Vitufe vyote vya + (hero na composer) vinafungua file picker moja
+    document.querySelectorAll(".attach-btn").forEach(btn =>
+      btn.addEventListener("click", () => fileInput.click())
+    );
+
+    fileInput.addEventListener("change", () => {
+      const f = fileInput.files && fileInput.files[0];
+      if (!f) return;
+
+      // Igome faili zisizo za picha
+      if (!f.type.startsWith("image/")) {
+        attachedFile = null;
+        attachedDataUrl = null;
+        fileInput.value = "";
+        showAttachError();
+        return;
+      }
+
+      attachedFile = f;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        attachedDataUrl = e.target.result;
+        showPreview(attachedDataUrl);
+      };
+      reader.readAsDataURL(f);
+    });
+
+    // Vitufe vyote vya x (kuondoa picha) - hero na composer
+    document.querySelectorAll(".attach-remove-btn").forEach(btn =>
+      btn.addEventListener("click", () => {
+        attachedFile = null;
+        attachedDataUrl = null;
+        fileInput.value = "";
+        clearPreview();
+      })
+    );
+
+    // Auto-resize ya textarea
+    function autoGrow(el) {
+      el.style.height = "auto";
+      el.style.height = Math.min(el.scrollHeight, 160) + "px";
+    }
+    [input1, input2].forEach(el => el.addEventListener("input", () => autoGrow(el)));
+
+    function showChat() {
+      hero.classList.add("hidden");
+      chatLog.classList.remove("hidden");
+      composer.classList.remove("hidden");
+      chatLog.classList.add("flex-1");
+    }
+
+    function showHero() {
+      chatLog.classList.add("hidden");
+      chatLog.classList.remove("flex-1");
+      composer.classList.add("hidden");
+      hero.classList.remove("hidden");
+      chatLog.innerHTML = "";
+    }
+
+    function scrollDown() { chatLog.scrollTop = chatLog.scrollHeight; }
+
+    // ===== SIDEBAR: orodha ya chats, kufungua, New Chat, Clear History =====
+    const sidebarEl    = document.getElementById("sidebar");
+    const sidebarOv    = document.getElementById("sidebar-overlay");
+
+    function openSidebar()  { sidebarEl.classList.add("open"); sidebarOv.classList.add("show"); }
+    function closeSidebar() { sidebarEl.classList.remove("open"); sidebarOv.classList.remove("show"); }
+    function closeSidebarMobile() {
+      if (window.matchMedia("(max-width: 1023px)").matches) closeSidebar();
+    }
+
+    function renderRecent() {
+      const list = document.getElementById("recent-list");
+      const empty = document.getElementById("recent-empty");
+      if (!list) return;
+      list.innerHTML = "";
+      const items = chats.filter(c => (c.messages || []).length > 0);
+      if (empty) empty.classList.toggle("hidden", items.length > 0);
+      items.forEach(c => {
+        const row = document.createElement("div");
+        row.className = "recent-item" + (activeChat && c.id === activeChat.id ? " active" : "");
+
+        // Kitufe cha kufungua chat
+        const openBtn = document.createElement("button");
+        openBtn.type = "button";
+        openBtn.className = "flex-1 min-w-0 text-left px-3 py-2 text-[13px] leading-5 truncate";
+        openBtn.textContent = c.title || "Mazungumzo";
+        openBtn.title = c.title || "Mazungumzo";
+        openBtn.addEventListener("click", () => openChat(c.id));
+
+        // Ikoni ya kufuta (trash/bin) - inafungua MODAL ya uthibitisho (haifuti mara moja)
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "recent-del shrink-0 h-6 w-6 mr-1 flex items-center justify-center rounded-md";
+        del.title = "Delete this chat";
+        del.setAttribute("aria-label", "Delete this chat");
+        del.innerHTML =
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+          'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px" aria-hidden="true">' +
+          '<path d="M3 6h18"/>' +
+          '<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>' +
+          '<path d="M10 11v6"/><path d="M14 11v6"/>' +
+          '<path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
+        del.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openDeleteModal(c.id);   // sio deleteChat() moja kwa moja
+        });
+
+        row.appendChild(openBtn);
+        row.appendChild(del);
+        list.appendChild(row);
+      });
+    }
+
+    // Futa chat mahususi kwenye localStorage na sidebar
+    function deleteChat(id) {
+      const i = chats.findIndex(c => c.id === id);
+      if (i < 0) return;
+      chats.splice(i, 1);
+      saveChats(chats);
+      const wasActive = !!(activeChat && activeChat.id === id);
+      if (wasActive) {
+        activeChat = newChatDraft();   // rudi kwenye "New Chat"
+        showHero();
+      }
+      renderRecent();
+    }
+
+    // ===== MODAL YA UTHIBITISHO KABLA YA KUFUTA =====
+    const delModal     = document.getElementById("delete-modal");
+    const delBackdrop  = document.getElementById("delete-modal-backdrop");
+    const delCancelBtn = document.getElementById("delete-cancel");
+    const delConfirmBtn= document.getElementById("delete-confirm");
+    let pendingDeleteId = null;
+
+    function openDeleteModal(id) {
+      pendingDeleteId = id;
+      delModal.classList.remove("hidden");
+      delModal.classList.add("flex");
+      delModal.setAttribute("aria-hidden", "false");
+      delCancelBtn.focus();
+    }
+
+    function closeDeleteModal() {
+      pendingDeleteId = null;
+      delModal.classList.add("hidden");
+      delModal.classList.remove("flex");
+      delModal.setAttribute("aria-hidden", "true");
+    }
+
+    delCancelBtn.addEventListener("click", closeDeleteModal);          // Cancel
+    delBackdrop.addEventListener("click", closeDeleteModal);           // nje ya modal
+    delConfirmBtn.addEventListener("click", () => {                   // Delete (nyekundu)
+      const id = pendingDeleteId;
+      closeDeleteModal();
+      if (id) deleteChat(id);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && pendingDeleteId !== null) closeDeleteModal();
+    });
+
+    function openChat(id) {
+      const chat = chats.find(c => c.id === id);
+      if (!chat) return;
+      activeChat = chat;
+      try { localStorage.setItem(ACTIVE_KEY, chat.id); } catch (e) {}
+      renderRecent();
+      if ((chat.messages || []).length) { showChat(); renderChat(chat); }
+      else showHero();
+      closeSidebarMobile();
+    }
+
+    function newChat() {
+      activeChat = newChatDraft();
+      showHero();
+      renderRecent();
+      closeSidebarMobile();
+      input1.value = ""; autoGrow(input1);
+      input2.value = ""; autoGrow(input2);
+      input1.focus();
+    }
+
+    function clearHistory() {
+      if (!window.confirm("Delete all chat history on this device?")) return;
+      chats = [];
+      try {
+        localStorage.removeItem(CHATS_KEY);
+        localStorage.removeItem(ACTIVE_KEY);
+      } catch (e) {}
+      activeChat = newChatDraft();
+      showHero();
+      renderRecent();
+      closeSidebarMobile();
+    }
+
+    // Onyesha chat kutoka kumbukumbu (localStorage)
+    function renderChat(chat) {
+      chatLog.innerHTML = "";
+      const msgs = chat.messages || [];
+      let lastUserRow = null;
+
+      msgs.forEach(m => {
+        if (m.voice) {
+          if (m.audio) addVoiceMessage(m.audio);
+          else addVoiceMessage(null, m.content);   // sauti kubwa haijahifadhiwa
+        } else if (m.image && !m.content) {
+          if (m.role === "user") addMessage("", "user", m.image);   // picha bila maandishi
+          else addImageMessage(m.image);
+        } else {
+          addMessage(m.content, m.role === "user" ? "user" : "ai", m.image || null, { error: !!m.error });
+        }
+        if (m.role === "user") lastUserRow = chatLog.lastElementChild;
+      });
+
+      // Kama jibu halikuwepo (au lilishindwa) -> onyesha ujumbe wa kosa + kitufe cha Retry
+      const last = msgs[msgs.length - 1];
+      const needRetry = !!last && (last.role === "user" || last.error === true);
+      if (needRetry && lastUserRow && canRetryMsg(last)) {
+        if (last.role === "user") {
+          addMessage("Something went wrong. Please try again.",
+                     "ai", null, { error: true });
+        }
+        attachRetry(lastUserRow, () => reSendFromStore(lastUserRow));
+      }
+      scrollDown();
+    }
+
+    // Je, ujumbe huu unaweza kutumwa tena?
+    function canRetryMsg(m) {
+      if (!m) return false;
+      if (m.voice) return !!m.audio;   // sauti inahitaji audio iliyohifadhiwa
+      return true;
+    }
+
+    // Tuma tena ujumbe wa mwisho wa mtumiaji (kutoka kumbukumbu)
+    async function reSendFromStore(userRow) {
+      prepareResend();   // ondoa makosa yaliyorekodiwa na yaliyoonyeshwa
+      const msgs = (activeChat && activeChat.messages) || [];
+      const um = msgs[msgs.length - 1];
+      if (!um || um.role !== "user" || !canRetryMsg(um)) { removeRetry(userRow); return; }
+      if (um.voice) await runVoiceReply(dataUrlToBlob(um.audio), userRow, um.audio);
+      else await runReply(um.content, um.image || null, userRow);
+    }
+
+    // CSRF token kutoka cookie (Django inaitaji kwa POST)
+    function getCookie(name) {
+      const v = document.cookie.match("(^|;)\\s*" + name + "\\s*=\\s*([^;]+)");
+      return v ? decodeURIComponent(v.pop()) : "";
+    }
+
+    // ===== MARKDOWN RAHISI YA MAANDISHI YA AI (safe, bila CDN) =====
+    // 1) hutolea HTML yote (XSS)  2) kisha inajenga tags halisi kwa orodha fupi tu
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function inlineMd(s) {
+      return s
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")          // **neno** -> bold
+        .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")          // *neno*  -> italics
+        .replace(/`([^`\n]+)`/g, "<code>$1</code>");                 // `code`
+    }
+
+    // Ondoa kila tag isiyoruhusiwa (sanitizer ya ziada baada ya escape)
+    function sanitizeHtml(html) {
+      const allowed = ["strong", "em", "code", "ul", "ol", "li", "br", "p", "a"];
+      return html.replace(/<(\/?)([a-zA-Z0-9]+)([^>]*)>/g, (m, slash, tag) =>
+        allowed.indexOf(tag.toLowerCase()) >= 0
+          ? "<" + slash + tag.toLowerCase() + ">"
+          : ""
+      );
+    }
+
+    // Markdown -> HTML: **bold**, * orodha (- / *), `code`, mistari mipya -> <p>/<br>
+    function mdToHtml(src) {
+      const lines = escapeHtml(String(src == null ? "" : src)).split(/\r?\n/);
+      let html = "", inList = false;
+      lines.forEach((line) => {
+        const li = line.match(/^\s*(?:[-*]|\d+\.)\s+(.*)$/);      // - item / * item / 1. item
+        if (li) {
+          if (!inList) { html += "<ul>"; inList = true; }
+          html += "<li>" + inlineMd(li[1]) + "</li>";
+          return;
+        }
+        if (inList) { html += "</ul>"; inList = false; }
+        if (line.trim() === "") { html += "<br>"; return; }       // mstari tupu -> nafasi
+        const heading = line.match(/^(#{1,3})\s+(.*)$/);          // ## kichwa
+        if (heading) {
+          html += "<p><strong>" + inlineMd(heading[2]) + "</strong></p>";
+          return;
+        }
+        html += "<p>" + inlineMd(line) + "</p>";
+      });
+      if (inList) html += "</ul>";
+      return sanitizeHtml(html);
+    }
+
+    function addMessage(text, who, imgUrl, opts) {
+      const isError = !!(opts && opts.error);
+      const row = document.createElement("div");
+      row.className = "flex flex-col " + (who === "user" ? "items-end" : "items-start");
+      if (isError) row.setAttribute("data-err", "1");   // ujumbe wa kosa (kwa retry)
+      const bubble = document.createElement("div");
+      if (isError) {
+        bubble.className =
+          "max-w-[85%] px-3 py-2.5 rounded-xl text-[15px] leading-6 whitespace-pre-wrap break-words " +
+          "bg-rose-50 border border-rose-200 text-rose-700";
+      } else {
+        bubble.className = who === "user"
+          ? "msg-user max-w-[80%] px-4 py-2.5 rounded-2xl rounded-br-md text-[15px] leading-6 whitespace-pre-wrap break-words"
+          : "max-w-[85%] px-1 py-2.5 text-[15px] leading-7 whitespace-pre-wrap break-words text-stone-700";
+      }
+      if (text) {
+        if (who === "ai") {
+          // Jibu la AI: onyesha Markdown safi (bold/orodha) - si maandishi ghafi yenye **
+          bubble.classList.add("msg-md");
+          bubble.innerHTML = mdToHtml(text);
+        } else {
+          bubble.textContent = text;
+        }
+      }
+      if (imgUrl) {
+        const im = document.createElement("img");
+        im.src = imgUrl;
+        im.alt = "Image";
+        // kama hakuna maandishi, picha iwe peke yake bila bubble/padding
+        im.className = text
+          ? "mt-2 max-h-48 w-auto rounded-xl border border-stone-200"
+          : "max-h-64 w-auto rounded-xl border border-stone-200";
+        bubble.appendChild(im);
+        if (!text && !isError) bubble.className = "max-w-[80%] rounded-2xl rounded-br-md";
+      }
+      row.appendChild(bubble);
+      chatLog.appendChild(row);
+      scrollDown();
+      return row;
+    }
+
+    function addTyping() {
+      const row = document.createElement("div");
+      row.className = "flex justify-start";
+      row.id = "typing-row";
+      row.innerHTML =
+        '<div class="px-1 py-2">' +
+          '<div class="bounce-dots"><span></span><span></span><span></span></div>' +
+        '</div>';
+      chatLog.appendChild(row);
+      scrollDown();
+      return row;
+    }
+
+    // Jibu la AI: hesabu maandishi (bila kuonyesha bado)
+    function computeReply(data, failMsg, httpStatus) {
+      if (failMsg) return { text: failMsg, ok: false };
+      if (!data) return { text: "Server error (HTTP " + httpStatus + "). Please try again.", ok: false };
+      if (data.error) {
+        // Kosa la backend (mfano 429 rate limit) - ujumbe kirafiki
+        const friendly = /429|quota|rate|limit/i.test(data.error)
+          ? "Sorry, you have hit the request limit right now (rate limit). Please wait a moment and try again."
+          : data.error;
+        return { text: friendly, ok: false };
+      }
+      return { text: data.reply || "Sorry, an unknown error occurred.", ok: true };
+    }
+
+    // Onyesha jibu la AI (hutumika na maandishi, picha na sauti)
+    // Kurudisha true kama jibu limefanikiwa; kama kosa -> onyesha bubble nyekundu + kitufe cha Retry
+    function showReply(data, failMsg, httpStatus, userRow, retryFn) {
+      const r = computeReply(data, failMsg, httpStatus);
+      clearErrorsAfter(userRow);   // ondoa makosa ya awali ya ujumbe huu (ya awali/haijaonekana)
+      addMessage(r.text, "ai", null, { error: !r.ok });
+      recordMessage("assistant", r.text, r.ok ? null : { error: true });   // hifadhi (na makosa)
+      if (r.ok) removeRetry(userRow);
+      else if (userRow && retryFn) attachRetry(userRow, retryFn);
+      return r.ok;
+    }
+
+    // Ondoa ujumbe wa makosa (data-err) uliofuata ujumbe wa mtumiaji huyo
+    function clearErrorsAfter(row) {
+      if (!row) return;
+      let el = row.nextElementSibling;
+      while (el && el.getAttribute("data-err") === "1") {
+        const next = el.nextElementSibling;
+        el.remove();
+        el = next;
+      }
+    }
+
+    // ===== KITUFU CHA "JARIBU TENA" (RETRY) =====
+    function attachRetry(userRow, retryFn) {
+      if (!userRow) return;
+      removeRetry(userRow);
+      const wrap = document.createElement("div");
+      wrap.className = "retry-row";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "retry-btn";
+      btn.innerHTML =
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px">' +
+        '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>' +
+        '<span>Retry</span>';
+      btn.addEventListener("click", () => {
+        if (btn.disabled) return;
+        btn.disabled = true;
+        retryFn();
+      });
+      wrap.appendChild(btn);
+      userRow.appendChild(wrap);
+      scrollDown();
+    }
+
+    function removeRetry(userRow) {
+      if (!userRow) return;
+      const r = userRow.querySelector(".retry-row");
+      if (r) r.remove();
+    }
+
+    // Ondoa ujumbe wa makosa ulioonyeshwa mwishoni (haihifadhiwi)
+    function stripTrailingErrorRows() {
+      while (chatLog.lastElementChild && chatLog.lastElementChild.getAttribute("data-err") === "1") {
+        chatLog.lastElementChild.remove();
+      }
+    }
+
+    // Kabla ya kutuma tena: ondoa makosa yaliyorekodiwa na yaliyoonyeshwa
+    function prepareResend() {
+      const msgs = (activeChat && activeChat.messages) || [];
+      while (msgs.length && msgs[msgs.length - 1].role === "assistant" && msgs[msgs.length - 1].error) {
+        msgs.pop();
+      }
+      saveChats(chats);
+      stripTrailingErrorRows();
+    }
+
+    // Punguza picha (max 1024px, JPEG) ili JSON isikuwe kubwa mno
+    function resizeImage(file, maxDim) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+            if (scale === 1 && reader.result.length < 900000) { resolve(reader.result); return; }
+            const c = document.createElement("canvas");
+            c.width = Math.round(img.width * scale);
+            c.height = Math.round(img.height * scale);
+            c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+            resolve(c.toDataURL("image/jpeg", 0.85));
+          };
+          img.onerror = reject;
+          img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Tambua ombi la kutengeneza picha (Kiingereza/Kiswahili)
+    const IMAGE_RE = /(generate|create|make|draw|design|render)\s+(an?\s+|some\s+|me\s+|a\s+)?(image|picture|photo|art|illustration)|image\s+(of|with|showing)|tengeneza\s+.*picha|nita.*picha|nipe\s+picha|fanya.*picha|toa.*picha/i;
+
+    // Onyesha picha iliyogenereate kwenye mazungumzo
+    function addImageMessage(dataUrl) {
+      const row = document.createElement("div");
+      row.className = "flex justify-start";
+      const wrap = document.createElement("div");
+      wrap.className = "px-1 py-2";
+      const img = document.createElement("img");
+      img.src = dataUrl;
+      img.alt = "Generated image";
+      img.className = "max-h-80 w-auto max-w-full rounded-xl border border-stone-200";
+      wrap.appendChild(img);
+      row.appendChild(wrap);
+      chatLog.appendChild(row);
+      scrollDown();
+      return row;
+    }
+
+    // Mtiririko wa kutengeneza picha: POST /api/chat/image/
+    async function generateImageFlow(prompt) {
+      showChat();
+      const userRow = addMessage(prompt, "user");
+      recordMessage("user", prompt);           // (a) hifadhi ujumbe wa mtumiaji mara moja
+      await runImageFlow(prompt, userRow);
+    }
+
+    async function runImageFlow(prompt, userRow) {
+      const retryFn = () => { prepareResend(); return runImageFlow(prompt, userRow); };
+      const typing = addTyping();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 60000);  // picha inachukua muda
+      let data = null, httpStatus = 0, failMsg = null;
+      try {
+        const res = await fetch("/api/chat/image/", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": getCookie("csrftoken"),
+          },
+          body: JSON.stringify({ prompt: prompt }),
+          signal: controller.signal,
+        });
+        httpStatus = res.status;
+        data = await res.json().catch(() => null);
+      } catch (err) {
+        failMsg = err.name === "AbortError"
+          ? "Request timed out (60s). Please try again."
+          : "Network error. Please try again. (" + err + ")";
+      } finally {
+        clearTimeout(timer);
+      }
+      typing.remove();
+      input1.value = ""; autoGrow(input1);
+      input2.value = ""; autoGrow(input2);
+
+      // (b) kama kosa -> onyesha ujumbe wa kosa + kitufe cha Retry (badala ya kuacha tupu)
+      const r = computeReply(data, failMsg, httpStatus);
+      if (!r.ok) { showReply(data, failMsg, httpStatus, userRow, retryFn); return; }
+      if (!data.image) {
+        showReply({ error: "Image could not be generated. Please try again." }, null, 200, userRow, retryFn);
+        return;
+      }
+      addImageMessage(data.image);
+      // picha kubwa mno isihifadhiwe kwenye localStorage (ukomo wa kumbukumbu)
+      const img = capDataUrl(data.image, 500000);
+      recordMessage("assistant", img ? "" : "[Picha imetengenezwa]", img ? { image: img } : null);
+      removeRetry(userRow);   // (d) kifanikiwa -> ondoka kwa Retry
+    }
+
+    async function sendMessage(message) {
+      if (!message && !attachedFile) return;
+      // Ombi la kutengeneza picha (bila picha iliyopakiwa) -> /api/chat/image/
+      if (!attachedFile && IMAGE_RE.test(message)) {
+        await generateImageFlow(message);
+        return;
+      }
+      const displayText = message;   // maandishi ya kuonyesha (bila ya picha)
+      let apiMessage = message;      // ujumbe wa kwenda kwenye AI
+      let imgUrl = null;
+      let imageDataUrl = null;      // picha halisi (base64) kwa Gemini
+      if (attachedFile) {
+        try {
+          imageDataUrl = await resizeImage(attachedFile, 1024);
+        } catch (e) {
+          imageDataUrl = attachedDataUrl;
+        }
+        imgUrl = imageDataUrl;
+        apiMessage = message || "Angalia picha hii.";
+        attachedFile = null;
+        attachedDataUrl = null;
+        fileInput.value = "";
+        clearPreview();
+      }
+      showChat();
+      const userRow = addMessage(displayText, "user", imgUrl);
+      const storedImg = capDataUrl(imgUrl, 500000);   // picha ndogo tu kwenye localStorage
+      recordMessage("user", displayText, storedImg ? { image: storedImg } : null);  // (a) mara moja
+      await runReply(apiMessage, imageDataUrl, userRow);
+    }
+
+    // Ombi la jibu la AI (maandishi/picha) + kushughulikia makosa na Retry
+    async function runReply(apiMessage, imageDataUrl, userRow) {
+      const retryFn = () => { prepareResend(); return runReply(apiMessage, imageDataUrl, userRow); };
+      const typing = addTyping();
+      // Timeout ya sekunde 45 kwa AbortController
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 45000);
+      let data = null, httpStatus = 0, failMsg = null;
+      try {
+        const body = { message: apiMessage };
+        if (imageDataUrl) body.image = imageDataUrl;   // picha halisi kwa Gemini
+        const res = await fetch("/api/chat/", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": getCookie("csrftoken"),
+          },
+          body: JSON.stringify(body),
+          signal: controller.signal,
+        });
+        httpStatus = res.status;
+        data = await res.json().catch(() => null);
+      } catch (err) {
+        failMsg = err.name === "AbortError"
+          ? "Request timed out (45s). Please try again."
+          : "Network error. Please try again. (" + err + ")";
+      } finally {
+        clearTimeout(timer);
+      }
+      typing.remove();  // oondole vidoti mara jibu/osa linapokuja
+      // (b)+(c)+(d) jibu, kosa, na kitufe cha "Jaribu tena"
+      showReply(data, failMsg, httpStatus, userRow, retryFn);
+      input1.value = ""; autoGrow(input1);
+      input2.value = ""; autoGrow(input2);
+      input2.focus();
+    }
+
+    form1.addEventListener("submit", (e) => { e.preventDefault(); sendMessage(input1.value.trim()); });
+    form2.addEventListener("submit", (e) => { e.preventDefault(); sendMessage(input2.value.trim()); });
+
+    [input1, input2].forEach(el => {
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); el.closest("form").requestSubmit(); }
+      });
+    });
+
+    pillsWrap.addEventListener("click", (e) => {
+      const btn = e.target.closest(".pill");
+      if (!btn) return;
+      sendMessage("What are the first-aid steps for " + btn.textContent.trim().toLowerCase() + "?");
+    });
+
+    // ===== SAUTI (voice input): getUserMedia + MediaRecorder + waveform =====
+    let mediaRecorder = null;
+    let recChunks = [];
+    let recStream = null;
+    let recording = false;
+    let sendAfterStop = false;
+    let cancelAfterStop = false;
+    let pendingBlob = null;          // sauti iliyosubiri kutumwa
+    let pendingUrl = null;           // URL ya local blob (haifutwi kabla ya play)
+    let previewAudio = null;         // kipaza sauti cha ku-preview kabla ya kutuma
+    let recSeconds = 0;
+    let recTimerId = null;
+    let audioCtx = null;
+    let analyser = null;
+    let waveSrc = null;
+    let waveRafId = null;
+    let waveData = null;
+    const voiceUrlRegistry = [];     // URL zote zilizotengenezwa (kwa usafi wa memory)
+    const WAVE_BARS = 24;
+
+    const MIC_SVG =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">' +
+      '<path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/>' +
+      '<path d="M19 10v1a7 7 0 0 1-14 0v-1"/>' +
+      '<line x1="12" y1="19" x2="12" y2="22"/></svg>';
+    const STOP_SVG =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3.5 h-3.5">' +
+      '<rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+    const PLAY_SVG =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4">' +
+      '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>' +
+      '<path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>' +
+      '<path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+    const PAUSE_SVG =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3.5 h-3.5">' +
+      '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+
+    function setVoiceStatus(text) {
+      document.querySelectorAll(".voice-status").forEach(el => {
+        const t = el.querySelector(".voice-status-text");
+        if (t) t.textContent = text;
+        el.classList.toggle("hidden", !text);
+      });
+    }
+
+    function setMicUI(active) {
+      document.querySelectorAll(".mic-btn").forEach(b => {
+        b.innerHTML = active ? STOP_SVG : MIC_SVG;
+        b.classList.toggle("bg-red-500", active);
+        b.classList.toggle("border-red-400", active);
+        b.classList.toggle("text-white", active);
+        b.classList.toggle("animate-pulse", active);
+        b.classList.toggle("text-stone-500", !active);
+      });
+    }
+
+    // --- Paneli ya kurekodi (mawimbi + timer + vitufe) ---
+    function setRecMode(mode) {   // mode: null | "recording" | "pending"
+      document.querySelectorAll(".rec-panel").forEach(p => p.classList.toggle("hidden", !mode));
+      document.querySelectorAll(".rec-stop-btn").forEach(b => b.classList.toggle("hidden", mode !== "recording"));
+      document.querySelectorAll(".rec-send-btn").forEach(b => b.classList.toggle("hidden", !mode));
+      document.querySelectorAll(".rec-cancel-btn").forEach(b => b.classList.toggle("hidden", !mode));
+      document.querySelectorAll(".rec-preview-btn").forEach(b => b.classList.toggle("hidden", mode !== "pending"));
+      document.querySelectorAll(".rec-state-text").forEach(t => {
+        t.textContent = mode === "pending" ? "Voice recorded" : "Recording...";
+      });
+    }
+
+    function fmtTime(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    }
+
+    function setRecTimer(sec) {
+      const txt = String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
+      document.querySelectorAll(".rec-timer").forEach(t => { t.textContent = txt; });
+    }
+
+    function startRecTimer() {
+      stopRecTimer();
+      recSeconds = 0;
+      setRecTimer(0);
+      recTimerId = setInterval(() => { recSeconds++; setRecTimer(recSeconds); }, 1000);
+    }
+    function stopRecTimer() {
+      if (recTimerId) { clearInterval(recTimerId); recTimerId = null; }
+    }
+
+    // --- WAVEFORM (Web Audio API: AnalyserNode + requestAnimationFrame) ---
+    function startWaveform(stream) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audioCtx = new AC();
+        if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+        waveSrc = audioCtx.createMediaStreamSource(stream);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 128;                 // 64 frequency bins
+        analyser.smoothingTimeConstant = 0.75;
+        waveSrc.connect(analyser);              // HAIWEZI kuconnect kwenye destination (izuie echo/feedback)
+        if (!waveData || waveData.length !== analyser.frequencyBinCount) {
+          waveData = new Uint8Array(analyser.frequencyBinCount);
+        }
+        drawWave();
+      } catch (err) {
+        analyser = null;   // kama Web Audio haipo, kurekodi bado kinaendelea
+      }
+    }
+
+    function drawWave() {
+      if (!analyser) return;
+      waveRafId = requestAnimationFrame(drawWave);
+      analyser.getByteFrequencyData(waveData);
+      document.querySelectorAll(".rec-wave").forEach(cv => {
+        const ctx = cv.getContext && cv.getContext("2d");
+        if (!ctx) return;
+        const w = Math.max(60, cv.clientWidth || 240);
+        if (cv.width !== w) cv.width = w;      // lingana na upana halisi
+        const h = cv.height;
+        ctx.clearRect(0, 0, cv.width, h);
+        const barW = cv.width / WAVE_BARS;
+        const gap = Math.min(3, barW * 0.35);
+        const bw = Math.max(1.5, barW - gap);
+        for (let i = 0; i < WAVE_BARS; i++) {
+          const idx = Math.min(waveData.length - 1, Math.round(i * (waveData.length / WAVE_BARS)));
+          const v = waveData[idx] / 255;
+          const bh = Math.max(3, v * h * 0.95);
+          const x = i * barW + gap / 2;
+          const y = (h - bh) / 2;
+          ctx.fillStyle = "#f43f5e";
+          if (ctx.roundRect) {
+            ctx.beginPath();
+            ctx.roundRect(x, y, bw, bh, bw / 2);
+            ctx.fill();
+          } else {
+            ctx.fillRect(x, y, bw, bh);
+          }
+        }
+      });
+    }
+
+    function stopWaveform() {
+      if (waveRafId) { cancelAnimationFrame(waveRafId); waveRafId = null; }
+      document.querySelectorAll(".rec-wave").forEach(cv => {
+        const ctx = cv.getContext && cv.getContext("2d");
+        if (ctx) ctx.clearRect(0, 0, cv.width, cv.height);
+      });
+      try { if (waveSrc) waveSrc.disconnect(); } catch (e) {}
+      try {
+        if (audioCtx && audioCtx.state !== "closed") {
+          const cp = audioCtx.close();
+          if (cp && typeof cp.catch === "function") cp.catch(() => {});
+        }
+      } catch (e) {}
+      audioCtx = null; analyser = null; waveSrc = null; waveData = null;
+    }
+
+    // --- Kipaza sauti cha preview (kabla ya kutuma) ---
+    function resetPreview(url) {
+      if (previewAudio) {
+        try {
+          previewAudio.pause();
+          previewAudio.removeAttribute("src");   // epuka "Failed to load resource"
+          previewAudio.load();
+        } catch (e) {}
+        previewAudio = null;
+      }
+      const showPlay = () =>
+        document.querySelectorAll(".rec-preview-btn").forEach(b => { b.innerHTML = PLAY_SVG; });
+      showPlay();
+      if (!url) return;
+      previewAudio = new Audio(url);
+      previewAudio.addEventListener("play", () =>
+        document.querySelectorAll(".rec-preview-btn").forEach(b => { b.innerHTML = PAUSE_SVG; }));
+      previewAudio.addEventListener("pause", showPlay);
+      previewAudio.addEventListener("ended", showPlay);
+    }
+
+    function togglePreview() {
+      if (!previewAudio) return;
+      if (!previewAudio.paused) { previewAudio.pause(); return; }
+      const p = previewAudio.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});   // kizuia unhandled rejection
+    }
+
+    // --- Kuanza / kusimamisha kurekodi ---
+    async function toggleRecording() {
+      if (recording) { finalizeRecording(false); return; }   // bonyeza tena = Simamisha
+
+      if (!navigator.mediaDevices || !window.MediaRecorder) {
+        setVoiceStatus("This browser does not support voice recording.");
+        setTimeout(() => setVoiceStatus(""), 5000);
+        return;
+      }
+
+      // Ruhusa ya kipaza sauti: RUHUSUSAUTI YA SPEAKER / ECHO
+      // (echoCancellation/noiseSuppression/autoGainControl zimezimwa ili sauti
+      //  ya speaker na mtu aliyeongea nayo isizuiwe wala iondolewe)
+      try {
+        recStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          }
+        });
+      } catch (err) {
+        setVoiceStatus("Microphone permission denied. Please allow microphone access in your browser.");
+        setTimeout(() => setVoiceStatus(""), 6000);
+        return;
+      }
+
+      discardPending();   // sauti mpya inaondoa ile iliyosubiri (baada ya ruhusa kupatikana)
+      setVoiceStatus("");
+
+      recChunks = [];
+      sendAfterStop = false;
+      cancelAfterStop = false;
+
+      let opts;
+      if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) opts = { mimeType: "audio/webm;codecs=opus" };
+      else if (MediaRecorder.isTypeSupported("audio/webm")) opts = { mimeType: "audio/webm" };
+      else if (MediaRecorder.isTypeSupported("audio/mp4")) opts = { mimeType: "audio/mp4" };
+
+      try {
+        mediaRecorder = new MediaRecorder(recStream, opts || undefined);
+      } catch (err) {
+        recStream.getTracks().forEach(t => t.stop());
+        recStream = null;
+        setVoiceStatus("Voice recording error. Please try again.");
+        setTimeout(() => setVoiceStatus(""), 5000);
+        return;
+      }
+
+      mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size) recChunks.push(e.data); };
+      mediaRecorder.onstop = onRecorderStop;
+      mediaRecorder.start();
+      recording = true;
+      setMicUI(true);
+      setRecMode("recording");
+      startWaveform(recStream);   // mawimbi yanachukua sauti halisi (pamoja na sauti ya speaker)
+      startRecTimer();            // kipima muda "inarekodi..."
+    }
+
+    function finalizeRecording(sendNow) {
+      if (!recording || !mediaRecorder) return;
+      sendAfterStop = !!sendNow;
+      cancelAfterStop = false;
+      if (mediaRecorder.state !== "inactive") mediaRecorder.stop();
+    }
+
+    function cancelRecording() {
+      if (recording) {
+        cancelAfterStop = true;
+        sendAfterStop = false;
+        if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+        return;
+      }
+      discardPending();
+    }
+
+    function onRecorderStop() {
+      stopWaveform();
+      stopRecTimer();
+      if (recStream) recStream.getTracks().forEach(t => t.stop());
+      recording = false;
+      setMicUI(false);
+      try {
+        const type = (mediaRecorder.mimeType || "audio/webm").split(";")[0];
+        const blob = new Blob(recChunks, { type: type });
+        recChunks = [];
+
+        if (cancelAfterStop) { cancelAfterStop = false; sendAfterStop = false; setRecMode(null); return; }
+        if (!blob.size) {
+          sendAfterStop = false;
+          setRecMode(null);
+          setVoiceStatus("Voice was not recorded properly. Please try again.");
+          setTimeout(() => setVoiceStatus(""), 4000);
+          return;
+        }
+
+        // Hifadhi blob + local URL kwa ajili ya ku-play baadaye (hakuna revoke kabla ya play)
+        pendingBlob = blob;
+        pendingUrl = URL.createObjectURL(blob);
+        voiceUrlRegistry.push(pendingUrl);
+        resetPreview(pendingUrl);
+
+        if (sendAfterStop) { sendAfterStop = false; sendPendingVoice(); }
+        else setRecMode("pending");
+      } catch (err) {
+        setRecMode(null);
+        setVoiceStatus("Recording error: " + err);
+        setTimeout(() => setVoiceStatus(""), 5000);
+      }
+    }
+
+    function discardPending() {
+      if (pendingUrl) {
+        try { URL.revokeObjectURL(pendingUrl); } catch (e) {}
+      }
+      pendingBlob = null;
+      pendingUrl = null;
+      resetPreview(null);
+      setRecMode(null);
+    }
+
+    // --- Ujumbe wa sauti: kitufe cha PLAY (ikoni ya spika) ---
+    // url: blob: URL au data: URL (kutoka localStorage); fallbackText: maandishi ya kuonyesha
+    function addVoiceMessage(url, fallbackText) {
+      if (url && url.indexOf("blob:") === 0) voiceUrlRegistry.push(url);
+
+      const row = document.createElement("div");
+      row.className = "flex justify-end";
+      const bubble = document.createElement("div");
+      bubble.className = "msg-user max-w-[80%] px-3 py-2 rounded-2xl rounded-br-md flex items-center gap-2.5";
+
+      // Kipaza sauti halisi (URL haijafutwa - haifutwi kabla ya play)
+      const audio = url ? new Audio(url) : null;
+      if (audio) audio.preload = "metadata";
+
+      const playBtn = document.createElement("button");
+      playBtn.type = "button";
+      playBtn.className = "voice-play-btn h-8 w-8 shrink-0 rounded-full bg-white border border-stone-200 text-stone-600 hover:bg-stone-100 flex items-center justify-center";
+      playBtn.setAttribute("aria-label", "Play voice");
+      playBtn.innerHTML = PLAY_SVG;
+      if (!audio) {
+        playBtn.disabled = true;
+        playBtn.classList.add("opacity-40", "cursor-not-allowed");
+        playBtn.title = "This voice was not saved on this device";
+      }
+      playBtn.addEventListener("click", () => {
+        if (!audio) return;
+        if (!audio.paused) { audio.pause(); return; }
+        const p = audio.play();   // new Audio(url).play()
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      });
+      if (audio) {
+        audio.addEventListener("play", () => { playBtn.innerHTML = PAUSE_SVG; });
+        audio.addEventListener("pause", () => { playBtn.innerHTML = PLAY_SVG; });
+        audio.addEventListener("ended", () => { playBtn.innerHTML = PLAY_SVG; });
+      }
+
+      // Mawimbi thabiti (static bars) - urefu kwa sauti
+      const bars = document.createElement("span");
+      bars.className = "voice-bars";
+      const heights = [5,9,14,20,12,17,22,15,10,21,16,9,6,13,19,11,17,8,5,11,14,7];
+      heights.forEach(hh => {
+        const i = document.createElement("i");
+        i.style.height = hh + "px";
+        bars.appendChild(i);
+      });
+
+      const timeEl = document.createElement("span");
+      timeEl.className = "text-[11px] font-mono text-stone-500 tabular-nums shrink-0";
+      timeEl.textContent = audio ? "0:00" : (fallbackText || "Voice");
+      if (audio) {
+        audio.addEventListener("loadedmetadata", () => {
+          if (isFinite(audio.duration)) timeEl.textContent = fmtTime(audio.duration);
+        });
+      }
+
+      bubble.appendChild(playBtn);
+      bubble.appendChild(bars);
+      bubble.appendChild(timeEl);
+      row.appendChild(bubble);
+      chatLog.appendChild(row);
+      scrollDown();
+      return row;
+    }
+
+    // --- Kutuma sauti (multipart) + hifadhi ya local blob kwa playback ---
+    async function sendPendingVoice() {
+      if (!pendingBlob) return;
+      const blob = pendingBlob;
+      const url = pendingUrl;
+      pendingBlob = null;
+      pendingUrl = null;          // umiliki wa URL huhamishwa kwenye ujumbe (HAIFUTWI)
+      resetPreview(null);
+
+      setRecMode(null);
+      showChat();
+      const userRow = addVoiceMessage(url);
+      setVoiceStatus("Processing...");
+
+      // Hifadhi nakala ya sauti (data URL) kwenye localStorage kwa playback baada ya reload
+      let audioData = null;
+      try {
+        if (blob.size <= 300000) {
+          audioData = await new Promise((res, rej) => {
+            const fr = new FileReader();
+            fr.onload = () => res(fr.result);
+            fr.onerror = rej;
+            fr.readAsDataURL(blob);
+          });
+          audioData = capDataUrl(audioData, 400000);
+        }
+      } catch (e) { audioData = null; }
+      recordMessage("user", "Voice message", { voice: true, audio: audioData });
+
+      await runVoiceReply(blob, userRow, audioData);
+    }
+
+    // Ombi la jibu kwa sauti + kushughulikia makosa na Retry
+    async function runVoiceReply(blob, userRow, audioData) {
+      const retryFn = () => {
+        if (!audioData) { removeRetry(userRow); return; }   // sauti haijahifadhiwa
+        prepareResend();
+        return runVoiceReply(dataUrlToBlob(audioData), userRow, audioData);
+      };
+      const typing = addTyping();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 60000);
+      let data = null, httpStatus = 0, failMsg = null;
+      try {
+        const fd = new FormData();
+        const ext = (blob.type || "").includes("mp4") ? ".mp4" : ".webm";
+        fd.append("audio", blob, "voice" + ext);
+        const res = await fetch("/api/chat/voice/", {
+          method: "POST",
+          headers: { "X-CSRFToken": getCookie("csrftoken") },
+          body: fd,
+          signal: controller.signal,
+        });
+        httpStatus = res.status;
+        data = await res.json().catch(() => null);
+      } catch (err) {
+        failMsg = err.name === "AbortError"
+          ? "Request timed out (60s). Please try again."
+          : "Network error. Please try again. (" + err + ")";
+      } finally {
+        clearTimeout(timer);
+      }
+      typing.remove();
+      setVoiceStatus("");
+      showReply(data, failMsg, httpStatus, userRow, retryFn);
+    }
+
+    // Badilisha data URL (base64) -> Blob (kwa ajili ya kutuma tena)
+    function dataUrlToBlob(dataUrl) {
+      const parts = String(dataUrl).split(",");
+      const mimeMatch = parts[0].match(/:(.*?);/);
+      const mime = (mimeMatch && mimeMatch[1]) || "audio/webm";
+      const bin = atob(parts[1] || "");
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new Blob([arr], { type: mime });
+    }
+
+    // Vitufe: maikrofoni (kuanza/kusimamisha)
+    document.querySelectorAll(".mic-btn").forEach(btn =>
+      btn.addEventListener("click", toggleRecording)
+    );
+    // Vitufe vya paneli: Simamisha / Tuma / Ghairi / Preview
+    document.querySelectorAll(".rec-stop-btn").forEach(btn =>
+      btn.addEventListener("click", () => finalizeRecording(false))
+    );
+    document.querySelectorAll(".rec-send-btn").forEach(btn =>
+      btn.addEventListener("click", () => {
+        if (recording) finalizeRecording(true);   // bado inarekodi → simamisha kisha ituma
+        else sendPendingVoice();
+      })
+    );
+    document.querySelectorAll(".rec-cancel-btn").forEach(btn =>
+      btn.addEventListener("click", cancelRecording)
+    );
+    document.querySelectorAll(".rec-preview-btn").forEach(btn =>
+      btn.addEventListener("click", togglePreview)
+    );
+
+    // Safisha URL za sauti nje ya kivinjari (HAIFUTWI kamwe kabla ya kufungwa ukurasa)
+    window.addEventListener("beforeunload", () => {
+      voiceUrlRegistry.forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} });
+      voiceUrlRegistry.length = 0;
+    });
+
+    // ===== SIDEBAR: vitufe + KUANZISHA (pakua historia kutoka localStorage) =====
+    document.getElementById("menu-btn").addEventListener("click", () => {
+      if (sidebarEl.classList.contains("open")) closeSidebar(); else openSidebar();
+    });
+    sidebarOv.addEventListener("click", closeSidebar);
+    document.getElementById("sidebar-close").addEventListener("click", closeSidebar);
+    document.getElementById("new-chat-btn").addEventListener("click", newChat);
+    document.getElementById("clear-history-btn").addEventListener("click", clearHistory);
+
+    (function initChat() {
+      chats = loadChats();
+      let activeId = null;
+      try { activeId = localStorage.getItem(ACTIVE_KEY); } catch (e) {}
+      const found = activeId ? chats.find(c => c.id === activeId) : null;
+      if (found && (found.messages || []).length) {
+        activeChat = found;              // endelea na chat ya mwisho
+        showChat();
+        renderChat(found);
+      } else {
+        activeChat = newChatDraft();     // chat mpya tupu
+      }
+      renderRecent();
+    })();
+  </script>
+</body>
+</html>
