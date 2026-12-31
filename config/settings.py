@@ -26,7 +26,12 @@ SECRET_KEY = 'django-insecure-t$r*^!0+wb3317mr5c_4d%i^)!0+e(=y%hi=_1s!2e1#&%1w!$
 DEBUG = True
 
 # Kwa sasa local pekee - tutaongeza PythonAnywhere baadaye
-ALLOWED_HOSTS = ['127.0.0.1', 'localhost']
+import os
+
+ALLOWED_HOSTS = os.getenv(
+    "ALLOWED_HOSTS",
+    "samweli20.pythonanywhere.com,localhost,127.0.0.1"
+).split(",")
 
 
 # Application definition
